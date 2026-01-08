@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Monitoring Iuran PGRI Cabang Genuk</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; font-size: 9pt; }
+            .container { max-width: 100% !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
+            table { width: 100%; border-collapse: collapse; }
+            th, td { border: 1px solid #000 !important; padding: 4px; }
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { height: 4px; width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        .loader { border-top-color: #2563eb; animation: spinner 1s linear infinite; }
+        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-900 overflow-x-hidden">
+
+    <!-- Header -->
+    <header class="bg-blue-900 text-white shadow-xl no-print sticky top-0 z-40">
+        <div class="container mx-auto px-4 py-4 md:py-6 flex flex-col lg:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3 w-full lg:w-auto">
+                <div class="w-10 h-10 md:w-12 md:h-12 bg-white rounded-xl flex items-center justify-center text-blue-900 font-extrabold text-xl shadow-inner transform rotate-3">
+                    P
+                </div>
+                <div>
+                    <h1 class="text-lg md:text-xl font-extrabold uppercase tracking-tight leading-none">PGRI Cabang Genuk</h1>
+                    <p class="text-[10px] md:text-xs opacity-70 font-medium mt-1">Status Pembayaran Iuran Anggota</p>
+                </div>
+            </div>
+            
+            <div class="flex gap-2 w-full lg:w-auto">
+                <button onclick="downloadExcel()" class="flex-1 lg:flex-none bg-white/10 hover:bg-white/20 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 border border-white/20">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                    Excel
+                </button>
+                <button onclick="window.print()" class="flex-1 lg:flex-none bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/20">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+                    Cetak
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-4 md:py-8">
+        <!-- Loader -->
+        <div id="loadingOverlay" class="fixed inset-0 bg-slate-50 z-50 flex flex-col items-center justify-center transition-opacity duration-500">
+            <div class="loader rounded-full border-4 border-t-4 border-slate-200 h-10 w-10 mb-4"></div>
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest animate-pulse">Menghubungkan Data...</p>
+        </div>
+
+        <!-- Filters -->
+        <section class="bg-white p-4 md:p-6 rounded-2xl shadow-sm mb-6 no-print border border-slate-200">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Nama Anggota</label>
+                    <input type="text" id="nameSearch" oninput="handleFilterChange()" placeholder="Cari nama..." class="w-full bg-slate-50 border-slate-200 border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-sm outline-none">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Unit Kerja</label>
+                    <select id="schoolFilter" onchange="handleFilterChange()" class="w-full bg-slate-50 border-slate-200 border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-sm outline-none">
+                        <option value="all">Semua Unit</option>
+                    </select>
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Bulan</label>
+                    <select id="monthFilter" onchange="handleFilterChange()" class="w-full bg-slate-50 border-slate-200 border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-sm font-bold text-blue-700 outline-none">
+                        <option value="all">Semua Bulan</option>
+                    </select>
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Kategori</label>
+                    <select id="categoryFilter" onchange="handleFilterChange()" class="w-full bg-slate-50 border-slate-200 border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-sm outline-none">
+                        <option value="all">Semua Kategori</option>
+                    </select>
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Status</label>
+                    <select id="statusBayarFilter" onchange="handleFilterChange()" class="w-full bg-slate-50 border-slate-200 border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all text-sm font-bold outline-none">
+                        <option value="all">Semua Status</option>
+                        <option value="Lunas" class="text-emerald-600">Lunas</option>
+                        <option value="Kurang" class="text-rose-600">Kurang Bayar</option>
+                    </select>
+                </div>
+            </div>
+            <div class="mt-4 pt-4 border-t border-slate-100 flex justify-between items-center">
+                <p id="lastUpdate" class="text-[10px] font-bold text-blue-600/50 uppercase tracking-tighter">Memuat status...</p>
+                <button onclick="resetFilters()" class="text-[10px] font-bold text-rose-500 uppercase hover:underline">Reset Filter</button>
+            </div>
+        </section>
+
+        <!-- Grafik Visual -->
+        <section class="bg-white p-4 md:p-6 rounded-2xl shadow-sm mb-6 border border-slate-200 no-print">
+            <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 text-center lg:text-left">Tren Pembayaran (Lunas vs Kurang)</h2>
+            <div class="w-full h-[250px] md:h-[350px]">
+                <canvas id="statusChart"></canvas>
+            </div>
+        </section>
+
+        <!-- Tabel Utama -->
+        <section class="bg-white rounded-2xl shadow-sm overflow-hidden border border-slate-200">
+            <div class="p-4 bg-slate-50/50 border-b border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <h2 class="text-xs font-black text-slate-600 uppercase">Rincian Status Per Anggota</h2>
+                <div id="paginationInfo" class="px-3 py-1 bg-white border border-slate-200 rounded-full text-[9px] font-bold text-slate-400 uppercase"></div>
+            </div>
+            
+            <div class="overflow-x-auto custom-scrollbar">
+                <table class="w-full text-left border-collapse min-w-[750px]">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-500 uppercase text-[9px] font-black tracking-widest">
+                            <th class="p-4 border-b">Bulan</th>
+                            <th class="p-4 border-b">Nama & Unit Kerja</th>
+                            <th class="p-4 border-b text-center">Kategori</th>
+                            <th class="p-4 border-b text-right">Tagihan Iuran (Rp)</th>
+                            <th class="p-4 border-b text-right">Sudah Bayar (Rp)</th>
+                            <th class="p-4 border-b text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="memberTable" class="text-xs divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+
+            <div class="p-4 flex flex-col sm:flex-row items-center justify-between gap-4 no-print border-t border-slate-100 bg-slate-50/30">
+                <button id="prevBtn" onclick="changePage(-1)" class="w-full sm:w-auto px-6 py-2.5 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 disabled:opacity-30 font-bold text-xs shadow-sm transition-all active:scale-95">Kembali</button>
+                <div id="pageNumbers" class="flex flex-wrap justify-center gap-1.5"></div>
+                <button id="nextBtn" onclick="changePage(1)" class="w-full sm:w-auto px-6 py-2.5 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 disabled:opacity-30 font-bold text-xs shadow-sm transition-all active:scale-95">Lanjut</button>
+            </div>
+        </section>
+    </main>
+
+    <footer class="text-center p-8 text-slate-400 text-[10px] no-print uppercase tracking-[0.4em] font-semibold border-t border-slate-200 mt-10">
+        &copy; 2024 PGRI CABANG GENUK &bull; SEMARANG
+    </footer>
+
+    <script>
+        const standardMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+        const sheetConfigs = [
+            { month: 'Januari', gid: '0' }, { month: 'Februari', gid: '1082474033' }, 
+            { month: 'Maret', gid: '448965507' }, { month: 'April', gid: '1891410494' },
+            { month: 'Mei', gid: '933677446' }, { month: 'Juni', gid: '773309910' },
+            { month: 'Juli', gid: '1606025243' }, { month: 'Agustus', gid: '1567873857' },
+            { month: 'September', gid: '481663245' }, { month: 'Oktober', gid: '166321440' },
+            { month: 'November', gid: '832573563' }, { month: 'Desember', gid: '1425696743' }
+        ];
+
+        const baseSheetUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT4JBs5NsJ2TtunPIm8-BHVDDcKi60Er21wHI_isAiffErskuvie83uCK4812bxpEGxQXCDQGHUPh2p/pub?output=csv&gid=';
+
+        let allData = [];
+        let filteredData = [];
+        let currentPage = 1;
+        const rowsPerPage = 15;
+        let myChart = null;
+
+        function cleanNumber(val) {
+            if (!val) return 0;
+            return parseInt(val.toString().replace(/[^0-9]/g, '')) || 0;
+        }
+
+        async function fetchData() {
+            try {
+                const results = await Promise.all(sheetConfigs.map(async (config) => {
+                    const res = await fetch(baseSheetUrl + config.gid);
+                    if (!res.ok) return [];
+                    const csv = await res.text();
+                    return parseCSV(csv, config.month);
+                }));
+                
+                allData = results.flat();
+                
+                document.getElementById('lastUpdate').innerText = `Data Terupdate: ${allData.length} Entri`;
+                document.getElementById('loadingOverlay').classList.add('opacity-0');
+                setTimeout(() => document.getElementById('loadingOverlay').style.display = 'none', 500);
+                
+                populateFilters();
+                handleFilterChange();
+            } catch (error) {
+                console.error("Fetch Error:", error);
+                document.getElementById('lastUpdate').innerText = `Gagal sinkronisasi data`;
+            }
+        }
+
+        function parseCSV(csv, monthLabel) {
+            const lines = csv.split(/\r?\n/);
+            if (lines.length < 2) return [];
+
+            const data = [];
+            const header = lines[0].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map(h => h.replace(/"/g, '').trim().toLowerCase());
+            
+            const idxUnit = header.findIndex(h => h.includes('unit') || h.includes('sekolah'));
+            const idxNama = header.findIndex(h => h === 'nama' || h.includes('nama anggota'));
+            const idxKategori = header.findIndex(h => h.includes('keterangan') || h.includes('kategori'));
+            const idxIuran = header.findIndex(h => h === 'iuran'); 
+            const idxBayar = header.findIndex(h => h === 'bayar'); 
+
+            for (let i = 1; i < lines.length; i++) {
+                const row = lines[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+                if (row.length < 2) continue;
+
+                const nama = row[idxNama >= 0 ? idxNama : 1]?.replace(/"/g, '').trim();
+                if (!nama || nama.toLowerCase() === "nama") continue;
+
+                const tagihan = cleanNumber(row[idxIuran >= 0 ? idxIuran : 4]);
+                const dibayar = cleanNumber(row[idxBayar >= 0 ? idxBayar : 7]);
+                
+                data.push({
+                    unit: row[idxUnit >= 0 ? idxUnit : 0]?.replace(/"/g, '').trim(),
+                    nama: nama,
+                    kategori: row[idxKategori >= 0 ? idxKategori : 6]?.replace(/"/g, '').trim().toUpperCase() || 'PNS',
+                    tagihan: tagihan,
+                    dibayar: dibayar,
+                    statusBayar: (dibayar >= tagihan && tagihan > 0) ? 'Lunas' : 'Kurang',
+                    bulan: monthLabel
+                });
+            }
+            return data;
+        }
+
+        function populateFilters() {
+            const schools = [...new Set(allData.map(item => item.unit))].filter(Boolean).sort();
+            const cats = [...new Set(allData.map(item => item.kategori))].filter(Boolean).sort();
+
+            const sf = document.getElementById('schoolFilter');
+            const cf = document.getElementById('categoryFilter');
+            const mf = document.getElementById('monthFilter');
+
+            sf.innerHTML = '<option value="all">Semua Unit</option>';
+            cf.innerHTML = '<option value="all">Semua Kategori</option>';
+            mf.innerHTML = '<option value="all">Semua Bulan</option>';
+
+            schools.forEach(s => sf.add(new Option(s, s)));
+            cats.forEach(c => cf.add(new Option(c, c)));
+            standardMonths.forEach(m => mf.add(new Option(m, m)));
+        }
+
+        function handleFilterChange() {
+            const filters = {
+                school: document.getElementById('schoolFilter').value,
+                cat: document.getElementById('categoryFilter').value,
+                month: document.getElementById('monthFilter').value,
+                status: document.getElementById('statusBayarFilter').value,
+                name: document.getElementById('nameSearch').value.toLowerCase()
+            };
+
+            filteredData = allData.filter(item => {
+                const matchSchool = filters.school === 'all' || item.unit === filters.school;
+                const matchCat = filters.cat === 'all' || item.kategori === filters.cat;
+                const matchMonth = filters.month === 'all' || item.bulan === filters.month;
+                const matchStatus = filters.status === 'all' || item.statusBayar === filters.status;
+                const matchName = item.nama.toLowerCase().includes(filters.name);
+                return matchSchool && matchCat && matchMonth && matchStatus && matchName;
+            });
+
+            currentPage = 1;
+            renderTable();
+            renderPagination();
+            updateChart();
+        }
+
+        function updateChart() {
+            const ctx = document.getElementById('statusChart').getContext('2d');
+            
+            const stats = standardMonths.map(month => {
+                const monthData = filteredData.filter(d => d.bulan === month);
+                return {
+                    lunas: monthData.filter(d => d.statusBayar === 'Lunas').length,
+                    kurang: monthData.filter(d => d.statusBayar === 'Kurang').length
+                };
+            });
+
+            if (myChart) myChart.destroy();
+
+            myChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: standardMonths.map(m => m.substring(0, 3)),
+                    datasets: [
+                        {
+                            label: 'Lunas',
+                            data: stats.map(s => s.lunas),
+                            backgroundColor: '#10b981',
+                            borderRadius: 6,
+                        },
+                        {
+                            label: 'Kurang Bayar',
+                            data: stats.map(s => s.kurang),
+                            backgroundColor: '#f43f5e',
+                            borderRadius: 6,
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { font: { weight: '600', size: 11 } } },
+                        tooltip: { mode: 'index', intersect: false }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { weight: 'bold' } } },
+                        y: { 
+                            beginAtZero: true, 
+                            ticks: { precision: 0 },
+                            grid: { color: '#f1f5f9' }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('memberTable');
+            const start = (currentPage - 1) * rowsPerPage;
+            const items = filteredData.slice(start, start + rowsPerPage);
+
+            tbody.innerHTML = items.map((item) => `
+                <tr class="hover:bg-blue-50/30 transition-colors">
+                    <td class="p-4 font-black text-blue-600 uppercase text-[9px] tracking-widest">${item.bulan}</td>
+                    <td class="p-4">
+                        <div class="font-bold text-slate-800 uppercase tracking-tight text-sm">${item.nama}</div>
+                        <div class="text-[10px] text-slate-400 font-medium">${item.unit}</div>
+                    </td>
+                    <td class="p-4 text-center font-bold text-slate-400 uppercase text-[9px]">${item.kategori}</td>
+                    <td class="p-4 text-right font-semibold text-slate-400 font-mono text-xs">Rp ${item.tagihan.toLocaleString('id-ID')}</td>
+                    <td class="p-4 text-right font-black text-slate-700 font-mono text-sm">Rp ${item.dibayar.toLocaleString('id-ID')}</td>
+                    <td class="p-4 text-center">
+                        <span class="inline-block w-20 py-1 rounded-lg text-[9px] font-black uppercase ${item.statusBayar === 'Lunas' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                            ${item.statusBayar === 'Lunas' ? 'Lunas' : 'Kurang'}
+                        </span>
+                    </td>
+                </tr>
+            `).join('') || '<tr><td colspan="6" class="p-10 text-center text-slate-400 font-bold italic">Data Tidak Ditemukan</td></tr>';
+        }
+
+        function renderPagination() {
+            const totalPages = Math.ceil(filteredData.length / rowsPerPage);
+            const pageNumbers = document.getElementById('pageNumbers');
+            document.getElementById('paginationInfo').innerText = `${filteredData.length} DATA • HAL ${currentPage}/${totalPages || 1}`;
+            document.getElementById('prevBtn').disabled = currentPage === 1;
+            document.getElementById('nextBtn').disabled = currentPage === totalPages || totalPages === 0;
+
+            let btns = '';
+            const range = 1;
+            for(let i = Math.max(1, currentPage - range); i <= Math.min(totalPages, currentPage + range); i++) {
+                btns += `<button onclick="goToPage(${i})" class="w-10 h-10 rounded-xl font-bold ${i === currentPage ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-slate-500 border border-slate-200'} text-xs transition-all">${i}</button>`;
+            }
+            pageNumbers.innerHTML = btns;
+        }
+
+        function changePage(dir) { currentPage += dir; renderTable(); renderPagination(); }
+        function goToPage(p) { currentPage = p; renderTable(); renderPagination(); }
+
+        function downloadExcel() {
+            const ws = XLSX.utils.json_to_sheet(filteredData.map((item, idx) => ({
+                'No': idx + 1, 'Bulan': item.bulan, 'Unit Kerja': item.unit, 'Nama': item.nama, 
+                'Tagihan': item.tagihan, 'Terbayar': item.dibayar, 'Status': item.statusBayar
+            })));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Data");
+            XLSX.writeFile(wb, `PGRI_GENUK_${new Date().getTime()}.xlsx`);
+        }
+
+        function resetFilters() {
+            document.getElementById('nameSearch').value = '';
+            document.getElementById('schoolFilter').value = 'all';
+            document.getElementById('monthFilter').value = 'all';
+            document.getElementById('categoryFilter').value = 'all';
+            document.getElementById('statusBayarFilter').value = 'all';
+            handleFilterChange();
+        }
+
+        window.onload = fetchData;
+    </script>
+</body>
+</html>
